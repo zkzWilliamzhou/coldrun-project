@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.coldrun/
+.coverage
+build/
+dist/
+*.egg-info/
+.venv/

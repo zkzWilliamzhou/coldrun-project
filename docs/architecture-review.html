@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>coldrun architecture review</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;background:#f7f5f2;color:#1c1917;font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:56px 28px 96px}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:34px;line-height:1.15;letter-spacing:-.5px;margin:0 0 6px}
+h2{font-family:Georgia,serif;font-size:22px;margin:44px 0 14px;border-bottom:1px solid #d6d3d1;padding-bottom:8px}
+h3{font-size:16px;margin:20px 0 6px}
+.meta{color:#57534e;font-size:13px}
+p{margin:9px 0}
+a{color:#1d4ed8;text-decoration:none}
+header p{margin-top:10px}
+section{margin-top:40px}
+.legend{display:flex;gap:22px;flex-wrap:wrap;font-size:12.5px;color:#44403c;margin:18px 0 0}
+.lg{display:flex;align-items:center;gap:6px}
+.sw{width:26px;height:15px;border:1.5px solid #292524;border-radius:3px}
+.ln{width:26px;height:0;border-top:2px dashed #b91c1c}
+.ld{width:26px;height:15px;border-radius:3px;background:linear-gradient(135deg,#0f172a,#334155);border:1px solid #0f172a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:26px;margin-top:22px}
+article{background:#fff;border:1px solid #e7e5e4;border-radius:12px;padding:22px 24px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.b{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:999px}
+.s{background:#d1fae5;color:#065f46}
+.w{background:#fef3c7;color:#92400e}
+.p{background:#e2e8f0;color:#475569}
+.di{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0 6px}
+.di>div{background:#fafaf9;border:1px solid #e7e5e4;border-radius:8px;padding:10px}
+.lab{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#78716c;margin-bottom:8px}
+.card{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.5}
+.box{border:1.5px solid #292524;border-radius:6px;padding:6px 8px;margin:5px 0;background:#fff}
+.deep{border-color:#0f172a;background:linear-gradient(135deg,#0f172a,#334155);color:#fff;border-radius:6px;padding:8px;margin:5px 0}
+.deep small{display:block;font-size:10.5px;color:#cbd5e1;margin-top:3px;line-height:1.35}
+.leak{stroke:#dc2626;stroke-width:2;fill:none}
+.fade{opacity:.4}
+.rows{display:flex;flex-direction:column;gap:3px}
+.bar{height:15px;border-radius:3px;border:1.5px solid #292524;background:#fff}
+.bar.thick{height:52px;background:linear-gradient(135deg,#0f172a,#334155);border-color:#0f172a}
+svg{display:block;width:100%;height:auto}
+ul{margin:8px 0 0;padding-left:18px}
+li{margin:4px 0}
+.top{background:#f0fdf4;border:1.5px solid #86efac;border-radius:12px;padding:22px 26px}
+.top h2{margin-top:0;border:0;padding:0}
+.warn{background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;padding:12px 14px;margin:14px 0;font-size:13.5px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;background:#f5f5f4;padding:1px 4px;border-radius:3px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:12px}
+th,td{border:1px solid #d6d3d1;padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#e7e5e4}
+footer{margin-top:44px;padding-top:18px;border-top:1px solid #d6d3d1;color:#78716c;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>coldrun architecture review</h1>
+<p class="meta">Module · interface · depth · seam · adapter · leverage · locality · deletion test · “the interface is the test surface” · “one adapter = hypothetical seam, two = real”</p>
+<p>Scope: every file in <code>coldrun/coldrun/*.py</code> and <code>tests/*.py</code>. Only candidates that pass the deletion test are kept. No new interfaces are proposed; this is a ranked deepening study, not a refactor plan.</p>
+<div class="legend">
+<span class="lg"><span class="sw"></span>solid = module</span>
+<span class="lg"><span class="ln"></span>dashed red = seam leakage</span>
+<span class="lg"><span class="ld"></span>dark = deep module</span>
+<span class="lg"><span class="b s">Strong</span></span>
+<span class="lg"><span class="b w">Worth exploring</span></span>
+<span class="lg"><span class="b p">Speculative</span></span>
+</div>
+</header>
+
+<section id="constraint">
+<h2>Constraint</h2>
+<div class="warn"><strong>Behaviour-preserving rule.</strong> Architecture improvements must not change any function’s behaviour. A collapse of <code>runner.py</code>, <code>proxy.py</code> and <code>observe.py</code> into one deep execution module would buy the most depth, but it moves implementation and is therefore rejected. Every candidate below must be done additively — a new deep interface in front of the existing modules — leaving every current function intact. Retiring the shallow modules later is a separate, behaviour-changing change and is out of scope.</div>
+</section>
+
+<section id="candidates">
+<h2>Candidates</h2>
+<div class="grid">
+
+<article id="c1">
+<h3>1 · Comparison as a deep module <span class="b s">Strong</span></h3>
+<p class="meta" style="margin-top:0"><code>compare.py</code>: <code>normalize</code>, <code>compare_runs</code>, <code>_converged_signature</code>, <code>probe_env_vars</code>. Callers: <code>cli.py</code>, <code>observe.py</code>.</p>
+<div class="di">
+<div><div class="lab">Before · shallow</div>
+<svg viewBox="0 0 300 220">
+<rect x="6" y="6" width="130" height="40" rx="6" fill="#fff" stroke="#292524" stroke-width="1.5"/><text x="71" y="22" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace">normalize()</text><text x="71" y="36" text-anchor="middle" font-size="9" fill="#78716c">3 roots, 4 regex</text>
+<rect x="6" y="56" width="130" height="40" rx="6" fill="#fff" stroke="#292524" stroke-width="1.5"/><text x="71" y="72" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace">compare_runs()</text><text x="71" y="86" text-anchor="middle" font-size="9" fill="#78716c">calls normalize 4×</text>
+<rect x="6" y="106" width="130" height="40" rx="6" fill="#fff" stroke="#292524" stroke-width="1.5"/><text x="71" y="122" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace">_converged_sig()</text><text x="71" y="136" text-anchor="middle" font-size="9" fill="#78716c">repeats normalize</text>
+<rect x="158" y="30" width="130" height="150" rx="6" fill="#fff" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 4"/><text x="223" y="48" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace">cli.py</text><text x="223" y="64" text-anchor="middle" font-size="9" fill="#b91c1c">chooses its own</text><text x="223" y="77" text-anchor="middle" font-size="9" fill="#b91c1c">“run-specific root”</text><text x="223" y="96" text-anchor="middle" font-size="9" fill="#78716c">3 roots × 4 sites</text><text x="223" y="116" text-anchor="middle" font-size="9" fill="#78716c">+ _TEMP_PATH,</text><text x="223" y="129" text-anchor="middle" font-size="9" fill="#78716c">_ABS_PATH, _DURATION</text>
+<line x1="136" y1="76" x2="156" y2="76" class="leak"/><line x1="136" y1="126" x2="156" y2="126" class="leak"/>
+</svg>
+</div>
+<div><div class="lab">After · deep</div>
+<svg viewBox="0 0 300 220">
+<rect x="20" y="18" width="260" height="34" rx="6" fill="#fff" stroke="#0f172a" stroke-width="2"/><text x="150" y="40" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace" fill="#0f172a">Comparison</text>
+<rect x="20" y="62" width="260" height="130" rx="6" fill="linear-gradient(135deg,#0f172a,#334155)" stroke="#0f172a" stroke-width="2" style="fill:#1e293b"/><text x="150" y="84" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace" fill="#fff">normalisation table (internal)</text><text x="150" y="103" text-anchor="middle" font-size="10" fill="#cbd5e1">3 roots · 4 regex · &lt;WORKSPACE&gt; &lt;DURATION&gt;</text><text x="150" y="124" text-anchor="middle" font-size="10" fill="#cbd5e1">_TEMP_PATH _ABS_PATH _DURATION</text><text x="150" y="150" text-anchor="middle" font-size="10" fill="#cbd5e1">owned once, consumed by compare_runs,</text><text x="150" y="167" text-anchor="middle" font-size="10" fill="#cbd5e1">_converged_signature, the receipt, claims</text>
+</svg>
+</div>
+</div>
+<p><strong>Friction.</strong> <code>normalize</code> is a module in all but name. Four regexes plus three string-replace calls, plus caller-supplied ignore patterns. Interface nearly as complex as implementation: three different roots, each carrying the same “this is run-specific, become <code>&lt;WORKSPACE&gt;</code>” intent. <code>cli.py</code> independently decides which roots count, so the rule lives in two files.</p>
+<p><strong>Solution.</strong> Recognise comparison as a deep module: interface is “observed run, cold run, before/after snapshots, cold workspace, ignore patterns → <code>Comparison</code>”. The three roots become an internal table. Current signatures stay available during the transition.</p>
+<p><strong>Wins.</strong></p>
+<ul>
+<li>Locality: “what is run-specific” lives once</li>
+<li>Leverage: one policy, four call sites</li>
+<li>Interface stays the test surface — no caller learns more</li>
+<li>Deletion test: remove <code>normalize</code>, comparison has nothing left</li>
+</ul>
+<p class="meta"><strong>Tests improved:</strong> <code>test_clean_command_converges</code>, <code>test_env_dependency_diverges_and_probe_names_it</code>, <code>test_no_divergence_when_variable_is_kept</code>, the divergence assertions in <code>test_8_home_is_never_restored_by_probe</code>, and every e2e convergence check that implicitly asserts <code>&lt;WORKSPACE&gt;</code> normalisation.</p>
+</article>
+
+<article id="c2">
+<h3>2 · Ledger event vocabulary <span class="b s">Strong</span></h3>
+<p class="meta" style="margin-top:0"><code>ledger.py</code>, <code>runner.py</code>, <code>proxy.py</code>, <code>snapshot.py</code>, <code>claims.py</code>, <code>cli.py</code>, <code>compare.py</code>.</p>
+<div class="di">
+<div><div class="lab">Before · vocabulary authored in callers</div>
+<svg viewBox="0 0 300 250">
+<rect x="6" y="10" width="110" height="42" rx="6" fill="#fff" stroke="#292524" stroke-width="1.5"/><text x="61" y="27" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">Ledger.append</text><text x="61" y="41" text-anchor="middle" font-size="8.5" fill="#78716c">tiny interface ✓</text>
+<g stroke="#dc2626" stroke-width="1.6" fill="none">
+<line x1="118" y1="20" x2="146" y2="52"/><line x1="118" y1="26" x2="146" y2="92"/><line x1="118" y1="32" x2="146" y2="132"/><line x1="118" y1="38" x2="146" y2="172"/>
+</g>
+<rect x="148" y="34" width="142" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="219" y="49" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">runner.py</text><text x="219" y="63" text-anchor="middle" font-size="8.5" fill="#78716c">3 hand-built event dicts</text>
+<rect x="148" y="74" width="142" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="219" y="89" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">proxy.py</text><text x="219" y="103" text-anchor="middle" font-size="8.5" fill="#78716c">proxy_event_callback</text>
+<rect x="148" y="114" width="142" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="219" y="129" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">cli.py</text><text x="219" y="143" text-anchor="middle" font-size="8.5" fill="#78716c">5 hand-built event dicts</text>
+<rect x="148" y="154" width="142" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="219" y="169" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">claims / compare</text><text x="219" y="183" text-anchor="middle" font-size="8.5" fill="#78716c">know type names as strings</text>
+<text x="150" y="222" font-size="9" fill="#b91c1c">a typo → UNVERIFIABLE, no test catches it</text>
+</svg>
+</div>
+<div><div class="lab">After · owned vocabulary, same seam</div>
+<svg viewBox="0 0 300 250">
+<rect x="60" y="20" width="180" height="34" rx="6" fill="#fff" stroke="#0f172a" stroke-width="2"/><text x="150" y="42" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace" fill="#0f172a">Ledger.append(event)</text>
+<rect x="20" y="72" width="260" height="148" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+<text x="150" y="94" text-anchor="middle" font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#fff">event vocabulary (internal)</text>
+<rect x="34" y="106" width="232" height="26" rx="5" fill="#334155"/><text x="150" y="124" text-anchor="middle" font-size="9.5" fill="#e2e8f0">named constructors: required fields + coverage string, once</text>
+<rect x="34" y="140" width="232" height="26" rx="5" fill="#334155"/><text x="150" y="158" text-anchor="middle" font-size="9.5" fill="#e2e8f0">single reader owns type names</text>
+<rect x="34" y="174" width="232" height="26" rx="5" fill="#334155"/><text x="150" y="192" text-anchor="middle" font-size="9.5" fill="#e2e8f0">caller contract unchanged</text>
+</svg>
+</div>
+</div>
+<p><strong>Friction.</strong> The ledger’s interface is deliberately tiny, and that is good. But the event-type vocabulary is large and authored by callers: <code>run_started</code>, <code>run_finished</code>, <code>snapshot</code>, <code>cold_config</code>, <code>commands_seen</code>, <code>network</code>, <code>comparison</code>, <code>claim_verdicts</code>, <code>receipt_head</code>, plus six <code>coverage</code> strings. <code>Evidence.from_ledger</code> knows the names; <code>cmd_verify</code> knows <code>"comparison"</code>. A typo manifests only as an <code>UNVERIFIABLE</code> verdict.</p>
+<p><strong>Solution.</strong> Add a thin event-builder surface owned by the ledger — named constructors returning the dict, and one reader that knows the type names. <code>Ledger.append</code> and <code>Evidence</code>’s query methods keep their signatures.</p>
+<p><strong>Wins.</strong></p>
+<ul>
+<li>Locality: “wrong event key” bugs become module-internal</li>
+<li>Leverage: one vocabulary, four consumers</li>
+<li>Deletion test: remove the policy, claims/compare/verify/report have no evidence</li>
+<li>One conformance test covers a class of bug with no current test</li>
+</ul>
+<p class="meta"><strong>Tests improved:</strong> a new schema-conformance test at the interface; alongside <code>test_events_are_redacted_before_write</code>, <code>test_chain_verifies_and_detects_tampering</code>, <code>test_7_raw_socket_bypass_is_reported_as_coverage_gap</code>, <code>test_9_observe_network_records_attempt_without_headers</code>.</p>
+</article>
+
+<article id="c3">
+<h3>3 · Redaction as the adapter boundary <span class="b w">Worth exploring</span></h3>
+<p class="meta" style="margin-top:0"><code>redact.py</code>, <code>ledger.py</code>, <code>runner.py</code>, <code>proxy.py</code>, <code>report.py</code>, <code>util.py</code>.</p>
+<div class="di">
+<div><div class="lab">Before · two policies, two files</div>
+<svg viewBox="0 0 300 220">
+<rect x="80" y="8" width="140" height="44" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><text x="150" y="25" text-anchor="middle" font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#fff">redact_value / redact_text</text><text x="150" y="41" text-anchor="middle" font-size="8.5" fill="#cbd5e1">deep, passes deletion test</text>
+<g stroke="#dc2626" stroke-width="1.6" fill="none">
+<line x1="80" y1="56" x2="56" y2="96"/><line x1="150" y1="52" x2="150" y2="96"/><line x1="220" y1="56" x2="244" y2="96"/>
+</g>
+<rect x="6" y="98" width="100" height="44" rx="6" fill="#fff" stroke="#292524"/><text x="56" y="116" text-anchor="middle" font-size="9.5" font-family="ui-monospace,Menlo,monospace">runner.py</text><text x="56" y="131" text-anchor="middle" font-size="8.5" fill="#78716c">pointwise: argv, stdout,</text><text x="56" y="142" text-anchor="middle" font-size="8.5" fill="#78716c">stderr, marker</text>
+<rect x="100" y="98" width="100" height="44" rx="6" fill="#fff" stroke="#292524"/><text x="150" y="116" text-anchor="middle" font-size="9.5" font-family="ui-monospace,Menlo,monospace">ledger.append</text><text x="150" y="131" text-anchor="middle" font-size="8.5" fill="#78716c">redacts recursively</text>
+<rect x="194" y="98" width="100" height="44" rx="6" fill="#fff" stroke="#292524"/><text x="244" y="116" text-anchor="middle" font-size="9.5" font-family="ui-monospace,Menlo,monospace">proxy.py</text><text x="244" y="131" text-anchor="middle" font-size="8.5" fill="#78716c">hand-picks safe</text><text x="244" y="142" text-anchor="middle" font-size="8.5" fill="#78716c">event fields</text>
+<text x="150" y="168" text-anchor="middle" font-size="9" fill="#b91c1c">new event type can bypass redaction silently</text>
+</svg>
+</div>
+<div><div class="lab">After · one guarantee, one fixture</div>
+<svg viewBox="0 0 300 220">
+<rect x="30" y="14" width="240" height="40" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><text x="150" y="31" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace" fill="#fff">redaction = the ledger adapter boundary</text><text x="150" y="46" text-anchor="middle" font-size="8.5" fill="#cbd5e1">Ledger.append is the only call site that guarantees it</text>
+<rect x="30" y="66" width="240" height="100" rx="6" fill="#fff" stroke="#0f172a" stroke-width="1.5"/>
+<rect x="44" y="80" width="212" height="26" rx="5" fill="#f1f5f9" stroke="#cbd5e1"/><text x="150" y="98" text-anchor="middle" font-size="9.5" fill="#334155">single fixture: every secret shape × every event field</text>
+<rect x="44" y="114" width="212" height="26" rx="5" fill="#f1f5f9" stroke="#cbd5e1"/><text x="150" y="132" text-anchor="middle" font-size="9.5" fill="#334155">assert: serialised ledger contains none of them</text>
+<text x="150" y="192" text-anchor="middle" font-size="9" fill="#57534e">pointwise callers route through the same guarantee</text>
+</svg>
+</div>
+</div>
+<p><strong>Friction.</strong> <code>redact_value</code> redacts recursively; <code>runner.py</code> calls <code>redact_text</code> pointwise for argv, streams and the marker check; <code>proxy.py</code> records a hand-built event whose fields are chosen because they hold no sensitive material. Two different policies for “what is safe to record,” in two files.</p>
+<p><strong>Solution.</strong> Test-side deepening only: <code>Ledger.append</code> becomes the single guarantee; add one fixture event containing every secret shape and assert the whole serialised ledger contains none.</p>
+<p><strong>Wins.</strong></p>
+<ul>
+<li>Locality: the guarantee is owned, not caller discipline</li>
+<li>Leverage: one fixture covers text, value, URL, proxy fields</li>
+<li>Deletion test: redaction is the codebase’s most defensible deep module</li>
+</ul>
+<p class="meta"><strong>Tests improved:</strong> new <code>test_no_event_field_ever_contains_a_credential_shape</code>, using the <code>SECRETS</code> list already in <code>RedactTests</code>. Improves <code>test_events_are_redacted_before_write</code>, <code>test_secret_in_output_is_redacted</code>, <code>test_2_secret_never_hits_disk</code>, <code>test_9_observe_network_records_attempt_without_headers</code>, <code>test_connect_denied_and_headers_not_recorded</code>.</p>
+</article>
+
+<article id="c4">
+<h3>4 · Coverage-gap vocabulary <span class="b w">Worth exploring</span></h3>
+<p class="meta" style="margin-top:0"><code>hermetic.py</code> (<code>COVERAGE_GAPS</code>), <code>compare.py</code>, <code>claims.py</code>, <code>proxy.py</code>, <code>observe.py</code>, <code>report.py</code>, <code>cli.py</code> (<code>CANNOT_PROVE</code>).</p>
+<div class="di">
+<div><div class="lab">Before · six strings, six files</div>
+<svg viewBox="0 0 300 250">
+<rect x="14" y="10" width="60" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="44" y="27" text-anchor="middle" font-size="9" font-family="ui-monospace,Menlo,monospace">hermetic</text><text x="44" y="40" text-anchor="middle" font-size="8" fill="#78716c">7 gaps</text>
+<rect x="84" y="10" width="60" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="114" y="27" text-anchor="middle" font-size="9" font-family="ui-monospace,Menlo,monospace">compare</text><text x="114" y="40" text-anchor="middle" font-size="8" fill="#78716c">2 appends</text>
+<rect x="154" y="10" width="60" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="184" y="27" text-anchor="middle" font-size="9" font-family="ui-monospace,Menlo,monospace">claims</text><text x="184" y="40" text-anchor="middle" font-size="8" fill="#78716c">7 lists</text>
+<rect x="224" y="10" width="60" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="254" y="27" text-anchor="middle" font-size="9" font-family="ui-monospace,Menlo,monospace">proxy</text><text x="254" y="40" text-anchor="middle" font-size="8" fill="#78716c">1 field</text>
+<rect x="44" y="66" width="60" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="74" y="83" text-anchor="middle" font-size="9" font-family="ui-monospace,Menlo,monospace">observe</text>
+<rect x="154" y="66" width="60" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="184" y="83" text-anchor="middle" font-size="9" font-family="ui-monospace,Menlo,monospace">report</text>
+<rect x="254" y="66" width="40" height="40" rx="6" fill="#fff" stroke="#dc2626" stroke-width="1.6"/><text x="274" y="83" text-anchor="middle" font-size="9" font-family="ui-monospace,Menlo,monospace">cli</text><text x="274" y="98" text-anchor="middle" font-size="8" fill="#b91c1c">CANNOT_</text><text x="274" y="109" text-anchor="middle" font-size="8" fill="#b91c1c">PROVE</text>
+<g stroke="#dc2626" stroke-width="1.3" fill="none"><path d="M44 50 Q150 100 254 75"/><path d="M114 50 Q150 120 184 106"/></g>
+<text x="150" y="150" text-anchor="middle" font-size="9" fill="#b91c1c">overlap: “snapshot hit its cap” said two ways</text>
+<text x="150" y="176" text-anchor="middle" font-size="9" fill="#57534e">no test asserts the gap list is complete</text>
+<text x="150" y="200" text-anchor="middle" font-size="9" fill="#57534e">report tests check escaping, not coverage</text>
+</svg>
+</div>
+<div><div class="lab">After · identifiers, one prose table</div>
+<svg viewBox="0 0 300 250">
+<rect x="40" y="18" width="220" height="40" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><text x="150" y="35" text-anchor="middle" font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#fff">coverage_gap vocabulary</text><text x="150" y="51" text-anchor="middle" font-size="8.5" fill="#cbd5e1">id → canonical prose, declared once</text>
+<rect x="40" y="70" width="220" height="118" rx="6" fill="#fff" stroke="#0f172a" stroke-width="1.5"/>
+<text x="150" y="92" text-anchor="middle" font-size="9.5" fill="#334155">callers reference the identifier</text>
+<text x="150" y="112" text-anchor="middle" font-size="9.5" fill="#334155">report renders the prose</text>
+<text x="150" y="132" text-anchor="middle" font-size="9.5" fill="#334155">stable contract = the id, not the wording</text>
+<text x="150" y="156" text-anchor="middle" font-size="9.5" fill="#334155">rename without touching assertions</text>
+<text x="150" y="190" text-anchor="middle" font-size="9" fill="#57534e">no current string value changes</text>
+</svg>
+</div>
+</div>
+<p><strong>Friction.</strong> “State the limits of what was observed” is one concept with at least six string literals in six files; several overlap. Callers cannot tell which gaps are exhaustive. No test asserts coverage-gap content — the report tests check escaping only.</p>
+<p><strong>Solution.</strong> A single owned vocabulary of gap identifiers with canonical prose attached once. Callers reference the identifier; the report renders the prose. Current strings do not need to change.</p>
+<p><strong>Wins.</strong></p>
+<ul>
+<li>Locality: rename or retire a gap in one edit</li>
+<li>Leverage: one vocabulary, six consumers, stable test contract</li>
+<li>One test: every <code>coverage</code> field is a declared member</li>
+</ul>
+<p class="meta"><strong>Tests improved:</strong> vocabulary-membership test plus a render-cardinality test. No behaviour change because prose values stay put.</p>
+</article>
+
+<article id="c5">
+<h3>5 · “What is a change” — three computations <span class="b p">Speculative</span></h3>
+<p class="meta" style="margin-top:0"><code>snapshot.py</code>, <code>claims.py</code>, <code>compare.py</code>, <code>cli.py</code>.</p>
+<div class="di">
+<div><div class="lab">Before · three answers to one question</div>
+<svg viewBox="0 0 300 250">
+<rect x="14" y="14" width="120" height="50" rx="6" fill="#fff" stroke="#292524"/><text x="74" y="33" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">Snapshot.diff</text><text x="74" y="49" text-anchor="middle" font-size="8.5" fill="#78716c">added/removed/modified + dirs</text>
+<rect x="166" y="14" width="120" height="50" rx="6" fill="#fff" stroke="#292524"/><text x="226" y="33" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">_changed_paths</text><text x="226" y="49" text-anchor="middle" font-size="8.5" fill="#78716c">claims: key symmetry, no dirs</text>
+<rect x="90" y="90" width="120" height="50" rx="6" fill="#fff" stroke="#292524"/><text x="150" y="109" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">_file_state</text><text x="150" y="125" text-anchor="middle" font-size="8.5" fill="#78716c">compare: files + sorted dirs</text>
+<g stroke="#dc2626" stroke-width="1.5" fill="none"><path d="M74 64 Q150 84 150 88"/><path d="M226 64 Q180 84 156 88"/></g>
+<text x="150" y="172" text-anchor="middle" font-size="9.5" fill="#b91c1c">agreement is invisible — no test cross-checks</text>
+<text x="150" y="198" text-anchor="middle" font-size="9" fill="#57534e">deletion test is ambiguous: each helper is small,</text>
+<text x="150" y="213" text-anchor="middle" font-size="9" fill="#57534e">deleting one mostly moves lines into another</text>
+</svg>
+</div>
+<div><div class="lab">After · diff is the interface</div>
+<svg viewBox="0 0 300 250">
+<rect x="30" y="20" width="240" height="40" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><text x="150" y="37" text-anchor="middle" font-size="11" font-family="ui-monospace,Menlo,monospace" fill="#fff">Snapshot is sole owner of “what changed”</text><text x="150" y="52" text-anchor="middle" font-size="8.5" fill="#cbd5e1">diff is the interface; state() and digest() unchanged</text>
+<rect x="30" y="76" width="240" height="120" rx="6" fill="#fff" stroke="#0f172a" stroke-width="1.5"/>
+<rect x="46" y="92" width="208" height="28" rx="5" fill="#f1f5f9" stroke="#cbd5e1"/><text x="150" y="111" text-anchor="middle" font-size="9.5" fill="#334155">claims.evaluate("files_changed") consumes diff</text>
+<rect x="46" y="128" width="208" height="28" rx="5" fill="#f1f5f9" stroke="#cbd5e1"/><text x="150" y="147" text-anchor="middle" font-size="9.5" fill="#334155">compare_runs consumes diff</text>
+<text x="150" y="196" text-anchor="middle" font-size="9" fill="#57534e">behaviour-preserving only as an additive interface;</text>
+<text x="150" y="211" text-anchor="middle" font-size="9" fill="#57534e">the eventual merge is rejected under the rule</text>
+</svg>
+</div>
+</div>
+<p><strong>Friction.</strong> “Did the files change?” has three answers: <code>Snapshot.diff</code>, <code>_changed_paths</code> in claims, and <code>_file_state</code> in compare. They agree today but the agreement is untested. Deletion test is ambiguous — neither helper is a pass-through — so this is exploratory.</p>
+<p><strong>Solution.</strong> Make <code>Snapshot</code> the sole owner of change semantics, with <code>diff</code> as the interface. Existing signatures retained.</p>
+<p><strong>Wins.</strong></p>
+<ul>
+<li>Locality: definition of a changed file lives once</li>
+<li>Leverage: one change-set feeds claims and compare</li>
+</ul>
+<p class="meta"><strong>Tests improved (only after a behaviour-changing merge, so note this is not for now):</strong> shared walk-fixtures asserting <code>evaluate("files_changed")</code> and <code>compare_runs</code> agree on symlinks, special files, caps and dirs-only changes.</p>
+</article>
+
+<article id="c6">
+<h3>6 · Duplicate filesystem walk <span class="b p">Rejected by deletion test</span></h3>
+<p class="meta" style="margin-top:0"><code>snapshot.py</code>, <code>hermetic.py</code>, <code>compare.py</code>, <code>cli.py</code>.</p>
+<div class="di">
+<div><div class="lab">Before · three related traversals</div>
+<svg viewBox="0 0 300 230">
+<rect x="14" y="10" width="120" height="50" rx="6" fill="#fff" stroke="#292524"/><text x="74" y="28" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">take_snapshot</text><text x="74" y="43" text-anchor="middle" font-size="8.5" fill="#78716c">excludes, caps, dispatch</text>
+<rect x="166" y="10" width="120" height="50" rx="6" fill="#fff" stroke="#292524"/><text x="226" y="28" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">copy_workspace</text><text x="226" y="43" text-anchor="middle" font-size="8.5" fill="#78716c">excludes, caps, dispatch</text>
+<rect x="90" y="80" width="120" height="44" rx="6" fill="#fff" stroke="#292524"/><text x="150" y="97" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">prepare_cold</text><text x="150" y="111" text-anchor="middle" font-size="8.5" fill="#78716c">calls copy_workspace twice</text>
+<rect x="90" y="140" width="120" height="44" rx="6" fill="#fff" stroke="#292524"/><text x="150" y="157" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">cli.cmd_run</text><text x="150" y="171" text-anchor="middle" font-size="8.5" fill="#78716c">then take_snapshot(root)</text>
+<g stroke="#dc2626" stroke-width="1.5" fill="none"><path d="M74 60 Q150 74 148 78"/><path d="M226 60 Q190 74 156 78"/><path d="M150 124 Q150 134 150 138"/></g>
+<text x="150" y="208" text-anchor="middle" font-size="9.5" fill="#b91c1c">this is a merge, not a deepening</text>
+</svg>
+</div>
+<div><div class="lab">Why it stays</div>
+<svg viewBox="0 0 300 230">
+<rect x="30" y="20" width="240" height="56" rx="6" fill="#fff" stroke="#0f172a" stroke-width="2"/><text x="150" y="40" text-anchor="middle" font-size="10.5" font-family="ui-monospace,Menlo,monospace">Both walks are deep in their own right</text><text x="150" y="60" text-anchor="middle" font-size="9" fill="#57534e">small interface, substantial behaviour, pass the deletion test</text>
+<rect x="30" y="96" width="240" height="100" rx="6" fill="#fafaf9" stroke="#d6d3d1" stroke-dasharray="4 4"/>
+<text x="150" y="120" text-anchor="middle" font-size="10" fill="#44403c">Complexity is internal to filesystem observation,</text>
+<text x="150" y="140" text-anchor="middle" font-size="10" fill="#44403c">not leaking across a seam.</text>
+<text x="150" y="166" text-anchor="middle" font-size="9.5" fill="#b91c1c">Sharing the walk changes both implementations → rejected</text>
+</svg>
+</div>
+</div>
+<p><strong>Friction.</strong> Two near-identical depth-first walks share exclude patterns, caps, <code>lexical_contains</code>/<code>relative_path</code>, and the symlink/special/regular dispatch. <code>prepare_cold</code> calls <code>copy_workspace</code> twice; <code>cmd_run</code> then snapshots the original root — three traversals of related trees.</p>
+<p><strong>Why rejected.</strong> Neither function is a pass-through, but the duplication is between two implementations of the same deep module, not a shallow wrapper around a deep one. The deletion test fails the spirit of the test here. A shared walk is a merge, and every implementation move changes behaviour.</p>
+</article>
+
+<article id="c7">
+<h3>7 · <code>cmd_run</code> orchestration <span class="b p">Rejected · hypothetical seam</span></h3>
+<p class="meta" style="margin-top:0"><code>cli.py</code>, <code>runner.py</code>, <code>compare.py</code>, <code>hermetic.py</code>, <code>proxy.py</code>, <code>claims.py</code>, <code>ledger.py</code>.</p>
+<div class="di">
+<div><div class="lab">Before · one long sequence, one caller</div>
+<svg viewBox="0 0 300 230">
+<rect x="60" y="10" width="180" height="40" rx="6" fill="#fff" stroke="#292524"/><text x="150" y="27" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace">main()</text><text x="150" y="42" text-anchor="middle" font-size="8.5" fill="#78716c">the only caller</text>
+<path d="M150 50 L150 66" stroke="#292524" stroke-width="1.5"/>
+<rect x="40" y="68" width="220" height="46" rx="6" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><text x="150" y="87" text-anchor="middle" font-size="10" font-family="ui-monospace,Menlo,monospace" fill="#fff">cmd_run — 8 steps, 5 hand-built events</text><text x="150" y="104" text-anchor="middle" font-size="8.5" fill="#cbd5e1">workflow is the product, not accidental complexity</text>
+<rect x="40" y="128" width="220" height="64" rx="6" fill="#fff" stroke="#292524"/>
+<text x="150" y="148" text-anchor="middle" font-size="9.5" fill="#334155">interface (argv → exit code) is small</text>
+<text x="150" y="168" text-anchor="middle" font-size="9.5" fill="#334155">one orchestration shape in the codebase</text>
+<text x="150" y="200" text-anchor="middle" font-size="9.5" fill="#b91c1c">one adapter = hypothetical seam, two = real</text>
+</svg>
+</div>
+<div><div class="lab">No diagram needed</div>
+<svg viewBox="0 0 300 230">
+<rect x="30" y="30" width="240" height="150" rx="8" fill="#fafaf9" stroke="#d6d3d1" stroke-dasharray="4 4"/>
+<text x="150" y="66" text-anchor="middle" font-size="11" fill="#44403c">Length is not shallowness.</text>
+<text x="150" y="96" text-anchor="middle" font-size="10" fill="#57534e">The workflow is the product’s actual value.</text>
+<text x="150" y="120" text-anchor="middle" font-size="10" fill="#57534e">A second caller does not exist, so an</text>
+<text x="150" y="140" text-anchor="middle" font-size="10" fill="#57534e">“orchestration module” would be invented indirection.</text>
+</svg>
+</div>
+</div>
+<p><strong>Friction.</strong> <code>cmd_run</code> is ~100 lines and knows the order of eight operations. It is long, but not shallow: its interface is appropriately small, and the sequence it expresses is the product. Splitting it invents a seam with no second adapter.</p>
+</article>
+
+</div>
+</section>
+
+<section id="table">
+<h2>All candidates, ranked</h2>
+<table>
+<thead><tr><th>Rank</th><th>Candidate</th><th>Strength</th><th>Deletion test</th><th>What it earns</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Comparison as a deep module</td><td><span class="b s">Strong</span></td><td>passes — <code>normalize</code> removed, comparison is empty</td><td>locality of the run-specific-root rule; leverage across 4 sites</td></tr>
+<tr><td>2</td><td>Ledger event vocabulary</td><td><span class="b s">Strong</span></td><td>passes — without it claims/compare/verify/report have no evidence</td><td>catches a class of bug with no current test</td></tr>
+<tr><td>3</td><td>Redaction as the adapter boundary</td><td><span class="b w">Worth exploring</span></td><td>passes decisively — redaction is the codebase’s strongest deep module</td><td>one fixture, one guarantee, four call sites</td></tr>
+<tr><td>4</td><td>Coverage-gap vocabulary</td><td><span class="b w">Worth exploring</span></td><td>passes — six strings become one owned set</td><td>stable test contract; identifiers not prose</td></tr>
+<tr><td>5</td><td>“What is a change”</td><td><span class="b p">Speculative</span></td><td>ambiguous — each helper is small, deletion mostly moves lines</td><td>one change definition, eventually</td></tr>
+<tr><td>6</td><td>Duplicate filesystem walk</td><td><span class="b p">Rejected</span></td><td>fails the spirit — a merge, not a deepening</td><td>nothing; implementation must move</td></tr>
+<tr><td>7</td><td><code>cmd_run</code> orchestration</td><td><span class="b p">Rejected</span></td><td>n/a — only one adapter, so a hypothetical seam</td><td>nothing</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="rejected">
+<h2>Modules inspected and cleared</h2>
+<table>
+<thead><tr><th>Module</th><th>Why it stays</th></tr></thead>
+<tbody>
+<tr><td><code>redact.py</code></td><td>Deep. The deletion test is decisive; the heuristic’s limits are documented.</td></tr>
+<tr><td><code>ledger.py</code></td><td>Deep, tiny interface, substantial integrity behaviour. Only its <em>vocabulary</em> is shallow (candidate 2).</td></tr>
+<tr><td><code>snapshot.py</code></td><td>Deep; caps and exclusions are real behaviour, not pass-through.</td></tr>
+<tr><td><code>hermetic.py</code></td><td>Deep; the safety policy (never restore HOME) is load-bearing.</td></tr>
+<tr><td><code>config.py</code></td><td>Deep; one place bounds every resource.</td></tr>
+<tr><td><code>errors.py</code></td><td>Deep in the small; stable exit-code mapping owned in one place.</td></tr>
+<tr><td><code>report.py</code></td><td>Deep; escaping policy is the whole point and is well-placed.</td></tr>
+<tr><td><code>observe.py</code></td><td>Each helper has locally-substitutable behaviour; merging into <code>runner.py</code> would widen that interface and reduce locality.</td></tr>
+<tr><td><code>util.py</code></td><td>Bag of deep, dependency-free helpers; passes the deletion test, no natural seam to introduce.</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="rejects">
+<h2>Refactors that would change behaviour, and are rejected</h2>
+<div class="warn">Under the manager’s rule these are out of scope. They are listed so a future review does not re-suggest them without a reason.</div>
+<ul>
+<li><strong>Collapse <code>runner.py</code> + <code>proxy.py</code> + <code>observe.py</code> into one execution module.</strong> Moves proxy startup, sampling, redaction, stream pumping and ledger recording — the largest rejected refactor, and the one with the most depth to gain.</li>
+<li><strong>Merge <code>take_snapshot</code> and <code>copy_workspace</code>.</strong> Distinct output contracts; sharing the walk changes both.</li>
+<li><strong>Remove <code>proxy_env</code>, <code>normalize</code>, <code>RunResult</code> or any small helper.</strong> The deletion test shows they are pass-throughs, but deletion itself rewrites callers; <code>proxy_env</code>’s empty <code>NO_PROXY</code> is load-bearing for <code>no_network</code>.</li>
+<li><strong>Split <code>cmd_run</code> into an orchestration module.</strong> No second adapter; the seam is hypothetical.</li>
+<li><strong>Rename or consolidate coverage-gap strings in place.</strong> Their prose is part of the current receipt contract observed by the report and e2e tests.</li>
+<li><strong>Alter event-type names, field names or the <code>coverage</code> vocabulary.</strong> Read by <code>Evidence</code>, <code>cmd_verify</code>, renderers and tests.</li>
+<li><strong>Any change to <code>redact_value</code>, <code>Ledger.append</code>, <code>Snapshot.digest</code>, <code>LoopbackProxy.start</code>/<code>_handle</code>, or the exit-code mapping.</strong> All are exercised by <code>test_e2e.py</code>, <code>test_core.py</code> and <code>test_runner_proxy.py</code>.</li>
+</ul>
+</section>
+
+<section id="top">
+<div class="top">
+<h2>Top recommendation</h2>
+<p><strong>Start with candidate 1 — make comparison a deep module by absorbing the three-root normalisation policy.</strong></p>
+<p>It is the only candidate where the friction is visibly paid today: four parallel root parameters, a regex in <code>compare.py</code> and a root-decision in <code>cli.py</code>, plus a four-call sequence repeated in <code>_converged_signature</code>. The deletion test is unambiguous. The gain is leverage rather than tidiness: <code>compare_runs</code>, <code>_converged_signature</code>, the receipt, and any future claim evaluator all need the same “what is run-specific” rule. Do it as an additive interface in front of the existing functions so no current behaviour changes; retiring the old signatures is a separate, behaviour-changing change and must be rejected now.</p>
+<p style="margin-top:12px"><strong>Why not candidate 6 or a runner/proxy/observe collapse?</strong> Those would buy the most depth — one execution interface instead of three — but they are merges, not deepenings, and every implementation move changes behaviour. Under the rule they are out of scope. Candidate 2 is second-most valuable: the event vocabulary is the quietest source of future <code>UNVERIFIABLE</code> false negatives, and it can be addressed entirely through tests and a vocabulary owned by <code>ledger.py</code>, with no behaviour change.</p>
+<p style="margin-top:12px"><strong>Permitted work.</strong> Add a deep comparison interface in front of the existing one; add a vocabulary and conformance tests around <code>Ledger</code>’s event types; add a secret-shape fixture test at the ledger interface; add an identifier-based coverage-gap vocabulary without changing current strings. None of these changes a function’s behaviour, and all concentrate knowledge that today leaks across seams.</p>
+</div>
+</section>
+
+<footer>
+<p>coldrun architecture review · <code>module · interface · depth · seam · adapter · leverage · locality</code> · deletion test applied to every file in <code>coldrun/coldrun/*.py</code>. This report is a study, not a refactor plan; no interfaces are proposed for implementation.</p>
+</footer>
+</main>
+</body>
+</html>

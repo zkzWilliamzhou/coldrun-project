@@ -1,0 +1,281 @@
+{
+  "rounds": 10,
+  "passed": 10,
+  "failed": 0,
+  "results": [
+    {
+      "round": "R1: baseline suite and byte-compile",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "tests": 87,
+        "tail": "OK"
+      }
+    },
+    {
+      "round": "R2: secrets never cross the artifact boundary",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "checks": [
+          {
+            "case": "env+stdout",
+            "exit": 4,
+            "leaked": false
+          },
+          {
+            "case": "filename",
+            "exit": 0,
+            "leaked": false
+          }
+        ]
+      }
+    },
+    {
+      "round": "R3: filesystem traversal attacks",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "checks": [
+          {
+            "case": "outside_file_content_absent",
+            "bad": false
+          },
+          {
+            "case": "no_symlink_follow",
+            "bad": false
+          },
+          {
+            "case": "bidi_filename_stripped_or_escaped",
+            "bad": false
+          },
+          {
+            "case": "html_no_scripts",
+            "bad": false
+          },
+          {
+            "case": "run_completed",
+            "bad": false
+          },
+          {
+            "case": "incomplete_status_on_caps",
+            "bad": false
+          }
+        ]
+      }
+    },
+    {
+      "round": "R4: proxy parsing and header handling",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "events": 5,
+        "checks": [
+          {
+            "case": "no_header_values_logged",
+            "bad": false
+          },
+          {
+            "case": "no_query_paths_logged",
+            "bad": false
+          },
+          {
+            "case": "invalid_host_rejected",
+            "bad": false
+          },
+          {
+            "case": "all_denied_without_allowlist",
+            "bad": false
+          },
+          {
+            "case": "no_crash",
+            "bad": false
+          }
+        ]
+      }
+    },
+    {
+      "round": "R5: claim honesty and forged evidence",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "checks": [
+          {
+            "case": "forged_test_event_rejected",
+            "bad": false
+          },
+          {
+            "case": "no_network_never_pass",
+            "bad": false
+          },
+          {
+            "case": "timeout_not_a_pass",
+            "bad": false
+          },
+          {
+            "case": "unknown_claim_unverifiable",
+            "bad": false
+          },
+          {
+            "case": "path_escape_claim_rejected",
+            "bad": false
+          }
+        ]
+      }
+    },
+    {
+      "round": "R6: ledger integrity, tamper, rewind and conformance",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "checks": [
+          {
+            "case": "chain_valid",
+            "bad": false
+          },
+          {
+            "case": "tamper_detected",
+            "bad": false
+          },
+          {
+            "case": "truncation_detected",
+            "bad": false
+          },
+          {
+            "case": "broken_ledger_refused",
+            "bad": false
+          },
+          {
+            "case": "unknown_event_type_flagged",
+            "bad": false
+          }
+        ]
+      }
+    },
+    {
+      "round": "R7: resource limits, timeout and output caps",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "checks": [
+          {
+            "case": "huge_output_truncated",
+            "bad": false
+          },
+          {
+            "case": "no_crash",
+            "bad": false
+          },
+          {
+            "case": "timeout_kills",
+            "bad": false
+          },
+          {
+            "case": "cap_marks_incomplete",
+            "bad": false
+          }
+        ]
+      }
+    },
+    {
+      "round": "R8: concurrent writers and receipt locking",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "codes": [
+          0,
+          2
+        ],
+        "chain_errors": [],
+        "checks": [
+          {
+            "case": "concurrent_chain_valid",
+            "bad": false
+          },
+          {
+            "case": "no_lost_records",
+            "bad": false
+          },
+          {
+            "case": "one_run_wins_lock",
+            "bad": false
+          }
+        ]
+      }
+    },
+    {
+      "round": "R9: report rendering and untrusted text",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "checks": [
+          {
+            "case": "html_no_script",
+            "bad": false
+          },
+          {
+            "case": "html_escapes_payload",
+            "bad": false
+          },
+          {
+            "case": "html_offline_no_cdn",
+            "bad": false
+          },
+          {
+            "case": "markdown_angle_brackets_escaped",
+            "bad": false
+          },
+          {
+            "case": "ansi_absent",
+            "bad": false
+          },
+          {
+            "case": "html_text_escapes_controls",
+            "bad": false
+          }
+        ]
+      }
+    },
+    {
+      "round": "R10: packaging, CLI contract and demos",
+      "pass": true,
+      "detail": {
+        "pass": true,
+        "checks": [
+          {
+            "case": "wheel_builds",
+            "bad": false
+          },
+          {
+            "case": "wheel_named_coldrun",
+            "bad": false
+          },
+          {
+            "case": "wheel_contains_package",
+            "bad": false
+          },
+          {
+            "case": "wheel_has_entry_point",
+            "bad": false
+          },
+          {
+            "case": "demo_diverges",
+            "bad": false
+          },
+          {
+            "case": "demo_names_candidate",
+            "bad": false
+          },
+          {
+            "case": "claim_fail_exit_1",
+            "bad": false
+          },
+          {
+            "case": "usage_error_exit_2",
+            "bad": false
+          }
+        ]
+      }
+    }
+  ]
+}
