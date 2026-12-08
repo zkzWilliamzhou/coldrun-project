@@ -47,7 +47,7 @@ class UtilTests(unittest.TestCase):
 
 class RedactTests(unittest.TestCase):
     SECRETS = [
-        "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        "ghp_EXAMPLE_NOT_A_REAL_TOKEN_0000000000",
         "sk-abcdefghijklmnopqrstuvwxyz012345",
         "AKIAIOSFODNN7EXAMPLE",
         "Authorization: Bearer supersecrettoken123",

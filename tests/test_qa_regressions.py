@@ -95,7 +95,7 @@ class ArtifactIntegrityTests(Harness):
 
     def test_every_secret_shape_is_redacted_in_ledger(self):
         shapes = [
-            "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+            "ghp_EXAMPLE_NOT_A_REAL_TOKEN_0000000000",
             "sk-abcdefghijklmnopqrstuvwxyz012345",
             "AKIAIOSFODNN7EXAMPLE",
             "Authorization: Bearer supersecrettoken123",

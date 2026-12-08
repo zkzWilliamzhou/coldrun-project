@@ -174,9 +174,9 @@ class AdversarialTests(Harness):
         with tempfile.TemporaryDirectory() as root:
             self.run_cli(
                 "run", "--root", root, "--out", ".coldrun", "--",
-                sys.executable, "-c", "print('ghp_abcdefghijklmnopqrstuvwxyz0123456789')",
+                sys.executable, "-c", "print('ghp_EXAMPLE_NOT_A_REAL_TOKEN_0000000000')",
             )
-            self.assertNotIn("ghp_abcdefghijklmnopqrstuvwxyz0123456789", self.artifacts(root))
+            self.assertNotIn("ghp_EXAMPLE_NOT_A_REAL_TOKEN_0000000000", self.artifacts(root))
 
     def test_3_symlink_escape_does_not_leak_outside_content(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as outside:

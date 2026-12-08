@@ -33,7 +33,7 @@ from coldrun.proxy import LoopbackProxy  # noqa: E402
 from coldrun.redact import redact_text  # noqa: E402
 from coldrun.util import canonical_json, html_text  # noqa: E402
 
-SECRET = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+SECRET = "ghp_EXAMPLE_NOT_A_REAL_TOKEN_0000000000"
 
 
 @contextlib.contextmanager
